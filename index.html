@@ -46,7 +46,7 @@
         .bg-gradient-orange { background: linear-gradient(135deg, #ffc107, #fd7e14); color: white; }
         #loadingOverlay {
             position: fixed; top: 0; left: 0; width: 100%; height: 100%;
-            background: rgba(255,255,255,0.85); z-index: 9999;
+            background: rgba(255,255,255,0.9); z-index: 9999;
             display: flex; flex-direction: column; justify-content: center; align-items: center;
         }
     </style>
@@ -309,25 +309,30 @@
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
 <script>
-    // HARDCODED GOOGLE APPS SCRIPT URL (උබේම ලින්ක් එක)
-    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwJvQ5MPbPHekrIhfBBb1DxmjRmQC-FrLpjaYU6m3zgyh_X86jmNEKGJzSiIOBI8g6qCA/exec";
+    // UPDATED GOOGLE APPS SCRIPT URL WITH THE NEW LINK PROVIDED BY USER
+    const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzoKZsTTox3UGaagqT1ytZI5IADxXNtsJeSchMflkmu9HGXT4Qu9kXvIxx2odF1MFxzWA/exec";
 
     let stockData = { empty: [], finished: [], labels: [] };
 
-    // Auto load data from Google Sheet on opening the site
     function loadDataFromCloud() {
         document.getElementById('loadingOverlay').style.display = 'flex';
         
         fetch(SCRIPT_URL)
-        .then(res => res.json())
+        .then(res => {
+            if (!res.ok) throw new Error("Network response error");
+            return res.json();
+        })
         .then(data => {
-            stockData = data;
-            updateDashboard();
+            if(data) {
+                stockData = data;
+                updateDashboard();
+            }
             document.getElementById('loadingOverlay').style.display = 'none';
         })
         .catch(err => {
             console.error("Cloud Fetch Error:", err);
-            alert("Error loading cloud data. Showing offline state.");
+            // Safe fallback if empty or first deployment
+            updateDashboard();
             document.getElementById('loadingOverlay').style.display = 'none';
         });
     }
@@ -351,45 +356,61 @@
             lbl: { "Pure Fresh": {"500ml":0,"1L":0,"1.5L":0,"5L":0,"19L":0}, "Glacier": {"500ml":0,"1L":0,"1.5L":0,"5L":0,"19L":0} }
         };
 
-        stockData.empty.forEach(item => {
-            let mult = (item.type === 'IN') ? 1 : -1;
-            if(counts.empty[item.size]) {
-                counts.empty[item.size].p += (item.packing * mult);
-                counts.empty[item.size].b += (item.totalBottles * mult);
-            }
-        });
+        if(stockData.empty && Array.isArray(stockData.empty)) {
+            stockData.empty.forEach(item => {
+                let mult = (item.type === 'IN') ? 1 : -1;
+                if(counts.empty[item.size]) {
+                    counts.empty[item.size].p += ((Number(item.packing) || 0) * mult);
+                    counts.empty[item.size].b += ((Number(item.totalBottles) || 0) * mult);
+                }
+            });
+        }
 
-        stockData.finished.forEach(item => {
-            let mult = (item.type === 'IN') ? 1 : -1;
-            if(counts.fg[item.brand] && counts.fg[item.brand][item.size] !== undefined) {
-                counts.fg[item.brand][item.size] += (item.totalPacks * mult);
-            }
-        });
+        if(stockData.finished && Array.isArray(stockData.finished)) {
+            stockData.finished.forEach(item => {
+                let mult = (item.type === 'IN') ? 1 : -1;
+                if(counts.fg[item.brand] && counts.fg[item.brand][item.size] !== undefined) {
+                    counts.fg[item.brand][item.size] += ((Number(item.totalPacks) || 0) * mult);
+                }
+            });
+        }
 
-        stockData.labels.forEach(item => {
-            let mult = (item.type === 'IN') ? 1 : -1;
-            if(counts.lbl[item.brand] && counts.lbl[item.brand][item.size] !== undefined) {
-                counts.lbl[item.brand][item.size] += (item.count * mult);
-            }
-        });
+        if(stockData.labels && Array.isArray(stockData.labels)) {
+            stockData.labels.forEach(item => {
+                let mult = (item.type === 'IN') ? 1 : -1;
+                if(counts.lbl[item.brand] && counts.lbl[item.brand][item.size] !== undefined) {
+                    counts.lbl[item.brand][item.size] += ((Number(item.count) || 0) * mult);
+                }
+            });
+        }
 
         const sizes = ["500ml", "1L", "1.5L", "5L", "19L"];
         const elementMap = {"500ml": "500", "1L": "1000", "1.5L": "1500", "5L": "5000", "19L": "19000"};
         
         sizes.forEach(sz => {
             let idSz = elementMap[sz];
-            document.getElementById(`dash-empty-${idSz}`).innerText = `${counts.empty[sz].p} P / ${counts.empty[sz].b} B`;
-            document.getElementById(`dash-fg-pf-${idSz}`).innerText = `${counts.fg["Pure Fresh"][sz].toFixed(1)} P`;
-            document.getElementById(`dash-fg-gl-${idSz}`).innerText = `${counts.fg["Glacier"][sz].toFixed(1)} P`;
-            document.getElementById(`dash-lbl-pf-${idSz}`).innerText = counts.lbl["Pure Fresh"][sz];
-            document.getElementById(`dash-lbl-gl-${idSz}`).innerText = counts.lbl["Glacier"][sz];
+            if(document.getElementById(`dash-empty-${idSz}`)) {
+                document.getElementById(`dash-empty-${idSz}`).innerText = `${counts.empty[sz].p} P / ${counts.empty[sz].b} B`;
+            }
+            if(document.getElementById(`dash-fg-pf-${idSz}`)) {
+                document.getElementById(`dash-fg-pf-${idSz}`).innerText = `${counts.fg["Pure Fresh"][sz].toFixed(1)} P`;
+            }
+            if(document.getElementById(`dash-fg-gl-${idSz}`)) {
+                document.getElementById(`dash-fg-gl-${idSz}`).innerText = `${counts.fg["Glacier"][sz].toFixed(1)} P`;
+            }
+            if(document.getElementById(`dash-lbl-pf-${idSz}`)) {
+                document.getElementById(`dash-lbl-pf-${idSz}`).innerText = counts.lbl["Pure Fresh"][sz];
+            }
+            if(document.getElementById(`dash-lbl-gl-${idSz}`)) {
+                document.getElementById(`dash-lbl-gl-${idSz}`).innerText = counts.lbl["Glacier"][sz];
+            }
         });
 
         let logHTML = "";
         let allLogs = [];
-        stockData.empty.forEach(x => allLogs.push({ts: x.ts, sec: 'හිස් බෝතල්', type: x.type, desc: `${x.size} (${x.supplier})`, qty: `${x.totalBottles} B (${x.packing} P)`}));
-        stockData.finished.forEach(x => allLogs.push({ts: x.ts, sec: 'නිමි භාණ්ඩ', type: x.type, desc: `${x.size} [${x.brand}]`, qty: `${x.totalPacks} පැක්`}));
-        stockData.labels.forEach(x => allLogs.push({ts: x.ts, sec: 'ලේබල්', type: x.type, desc: `${x.size} [${x.brand}]`, qty: `${x.count} ලේබල්`}));
+        if(stockData.empty) stockData.empty.forEach(x => allLogs.push({ts: x.ts, sec: 'හිස් බෝතල්', type: x.type, desc: `${x.size} (${x.supplier})`, qty: `${x.totalBottles} B (${x.packing} P)`}));
+        if(stockData.finished) stockData.finished.forEach(x => allLogs.push({ts: x.ts, sec: 'නිමි භාණ්ඩ', type: x.type, desc: `${x.size} [${x.brand}]`, qty: `${x.totalPacks} පැක්`}));
+        if(stockData.labels) stockData.labels.forEach(x => allLogs.push({ts: x.ts, sec: 'ලේබල්', type: x.type, desc: `${x.size} [${x.brand}]`, qty: `${x.count} ලේබල්`}));
         
         allLogs.sort((a,b) => new Date(b.ts) - new Date(a.ts));
         
@@ -407,7 +428,7 @@
     }
 
     function sendToCloud(sheetName, rowData, localObj, section) {
-        // Fast UI update locally first
+        if(!stockData[section]) stockData[section] = [];
         stockData[section].push(localObj);
         updateDashboard();
 
@@ -418,8 +439,8 @@
             headers: {'Content-Type': 'application/json'},
             body: JSON.stringify({ sheetName: sheetName, rowData: rowData })
         }).then(() => {
-            console.log("Synced to cloud successfully!");
-        }).catch(err => alert("Sync Failed: " + err));
+            console.log("Cloud sync successful.");
+        }).catch(err => console.error("Sync Failure:", err));
     }
 
     document.getElementById('emptyBottleForm').addEventListener('submit', function(e) {
@@ -471,7 +492,6 @@
         this.reset();
     });
 
-    // Run cloud pull on application launch
     window.onload = loadDataFromCloud;
 </script>
 </body>
